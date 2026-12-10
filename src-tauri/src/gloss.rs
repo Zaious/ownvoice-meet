@@ -161,7 +161,7 @@ pub async fn fill_with(
             .map(|n| json!({ "to": if n.dir == Dir::ToZh { "zh" } else { "speak" }, "text": n.text }))
             .collect();
         let mut text = String::new();
-        let u = llm::stream(client, target, prompts::system_blocks(&system(lang), glossary, ""), Value::Array(items).to_string(), |d| text.push_str(d)).await?;
+        let u = llm::stream_background(client, target, prompts::system_blocks(&system(lang), glossary, ""), Value::Array(items).to_string(), |d| text.push_str(d)).await?;
         on_usage(u);
         answers.extend(parse_answers(&text, chunk.len())?);
     }

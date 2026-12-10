@@ -91,7 +91,7 @@ async fn update(app: &AppHandle, lines: &[FinishedLine]) -> Result<String, Strin
     let system = prompts::system_blocks(prompts::SUMMARY_SYSTEM, &prompts::parse_glossary(&s.glossary), &script);
     let client = app.state::<Http>().0.clone();
     let mut out = String::new();
-    let tally = llm::stream(&client, &t, system, prompts::summary_user(&before, &transcript(lines)), |d| out.push_str(d))
+    let tally = llm::stream_background(&client, &t, system, prompts::summary_user(&before, &transcript(lines)), |d| out.push_str(d))
         .await
         .map_err(|e| format!("摘要失敗：{e}"))?;
     usage::add_tokens(app, &t.catalog_id, Tally { ..tally });

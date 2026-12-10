@@ -80,14 +80,20 @@ pub(crate) fn tests_target(id: &str, key: &str) -> Target {
 
 /// Stream one completion; `on_delta` gets each piece of text as it arrives. Returns token usage.
 pub async fn stream(client: &reqwest::Client, t: &Target, system: Vec<Value>, user: String, on_delta: impl FnMut(&str)) -> Result<Tally, String> {
-    stream_until(client, t, system, user, on_delta, || false).await
+    stream_until(client, t, system, user, false, on_delta, || false).await
+}
+
+/// `stream` for work that can wait (the live summary, 補對照): on the local model it gives way to
+/// caption lines and replies. A cloud model answers requests side by side, so it changes nothing there.
+pub async fn stream_background(client: &reqwest::Client, t: &Target, system: Vec<Value>, user: String, on_delta: impl FnMut(&str)) -> Result<Tally, String> {
+    stream_until(client, t, system, user, true, on_delta, || false).await
 }
 
 /// `stream`, ending early (with the usage known so far) once `stop` returns true.
-async fn stream_until(client: &reqwest::Client, t: &Target, system: Vec<Value>, user: String, mut on_delta: impl FnMut(&str), stop: impl Fn() -> bool) -> Result<Tally, String> {
+async fn stream_until(client: &reqwest::Client, t: &Target, system: Vec<Value>, user: String, background: bool, mut on_delta: impl FnMut(&str), stop: impl Fn() -> bool) -> Result<Tally, String> {
     if t.transport == "llama" {
         let blocks = system.iter().filter_map(|b| b["text"].as_str().map(str::to_owned)).collect();
-        return crate::local_llm::stream(blocks, user, on_delta, stop).await;
+        return crate::local_llm::stream(blocks, user, background, on_delta, stop).await;
     }
     let anthropic = t.transport == "anthropic";
     let plan = t.transport == "chatgpt";
@@ -246,12 +252,16 @@ fn gather(app: &AppHandle, before: Option<u64>) -> (Settings, Vec<String>, Strin
 /// sentence still being spoken, counted apart in usage. Returns the whole Chinese, or the error to
 /// show in its place.
 pub async fn translate(app: &AppHandle, id: u64, en: &str, early: bool, stop: &AtomicBool, mut show: impl FnMut(&str)) -> Result<String, String> {
-    let (s, ctx, script) = gather(app, Some(id));
+    let (s, mut ctx, script) = gather(app, Some(id));
     let t = target(&s)?;
+    if t.transport == "llama" {
+        // On a CPU every context line is computed again for each caption line.
+        ctx.drain(..ctx.len().saturating_sub(crate::local_llm::CONTEXT_LINES));
+    }
     let system = prompts::system_blocks(prompts::LISTEN_SYSTEM, &prompts::parse_glossary(&s.glossary), &script);
     let client = app.state::<Http>().0.clone();
     let mut zh = String::new();
-    let res = stream_until(&client, &t, system, prompts::listen_user(&ctx, en, early), |d| {
+    let res = stream_until(&client, &t, system, prompts::listen_user(&ctx, en, early), false, |d| {
         zh.push_str(d);
         show(&zh::to_taiwan(&zh));
     }, || stop.load(Ordering::SeqCst))
@@ -269,7 +279,7 @@ pub async fn translate(app: &AppHandle, id: u64, en: &str, early: bool, stop: &A
         let again = format!("{}\n\nOutput only Traditional Chinese (繁體中文). Do not repeat the English.", prompts::listen_user(&ctx, en, false));
         let system = prompts::system_blocks(prompts::LISTEN_SYSTEM, &prompts::parse_glossary(&s.glossary), &script);
         let mut retry = String::new();
-        if let Ok(u) = stream_until(&client, &t, system, again, |d| retry.push_str(d), || stop.load(Ordering::SeqCst)).await {
+        if let Ok(u) = stream_until(&client, &t, system, again, false, |d| retry.push_str(d), || stop.load(Ordering::SeqCst)).await {
             usage::add_tokens(app, &t.catalog_id, u);
             let retry = zh::to_taiwan(&retry);
             if crate::captions::reads_as_subtitle(&retry) {
