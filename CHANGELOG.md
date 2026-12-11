@@ -4,6 +4,8 @@ OwnVoice Meet 每一版改了什麼，寫給使用者看。格式參考 [Keep a 
 
 ## [Unreleased]
 
+## [0.5.1] - 2026-12-11
+
 - 本機翻譯：即時摘要不會再讓字幕停下來。以前做摘要的那段時間（忙碌的電腦上要一分鐘左右），字幕翻譯會排隊，做完才一口氣補上；現在字幕先翻，摘要排在後面，慢一點才更新。字幕帶的上下文改成最近 4 句，每句算得比較快。記憶體多用約 0.3 GB。
 
 ## [0.5.0] - 2026-11-25
@@ -70,7 +72,8 @@ OwnVoice Meet 每一版改了什麼，寫給使用者看。格式參考 [Keep a 
 
 - 第一個公開版本：字幕與中文翻譯、回覆提詞（打中文、唸英文）、中英對照講稿。
 
-[Unreleased]: https://github.com/Zaious/ownvoice-meet/compare/v0.5.0...HEAD
+[Unreleased]: https://github.com/Zaious/ownvoice-meet/compare/v0.5.1...HEAD
+[0.5.1]: https://github.com/Zaious/ownvoice-meet/releases/tag/v0.5.1
 [0.5.0]: https://github.com/Zaious/ownvoice-meet/releases/tag/v0.5.0
 [0.4.0]: https://github.com/Zaious/ownvoice-meet/releases/tag/v0.4.0
 [0.3.2]: https://github.com/Zaious/ownvoice-meet/releases/tag/v0.3.2

@@ -10,7 +10,7 @@
 - Changelog (Traditional Chinese): https://github.com/Zaious/ownvoice-meet/blob/main/CHANGELOG.md
 - User manual (Traditional Chinese): https://github.com/Zaious/ownvoice-meet/blob/main/docs/MANUAL.md
 
-## Facts (latest release: 0.5.0, 2026-11-25)
+## Facts (latest release: 0.5.1, 2026-12-11)
 
 - Platform: Windows 10 and 11; macOS 11 or later since 0.3.0 (being tested; listens through a microphone only, not to what the computer plays; signed and notarised by Apple).
 - Price: the app is free (Apache License 2.0). Speech recognition and translation use the user's own API keys or ChatGPT plan, paid to the providers: cloud speech recognition about US$0.18 to 1.02 an hour, translation on the fastest models a few cents an hour (estimates from list prices checked 2026-10-17). Two combinations need no API key at all: local recognition plus local translation (since 0.5.0; everything on the computer, nothing uploaded, no cost, about 2 GB of models downloaded once, translations rougher than cloud models), and Windows 11 Live Captions for listening plus the ChatGPT plan for translation.
