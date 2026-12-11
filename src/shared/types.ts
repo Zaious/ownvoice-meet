@@ -45,6 +45,8 @@ export interface Settings {
   idle_end_min: number;
   /** Ask GitHub for a newer version 20 s after start and show a reminder. */
   update_check: boolean;
+  /** Ids of the extensions switched on (ext.rs); changed from the list in Settings, not the form. */
+  extensions: string[];
   /** Minutes between live summary updates (0 = no live summary). */
   summary_every_min: number;
   /** Label caption lines by speaker, from voice prints worked out on this computer. */
@@ -66,6 +68,14 @@ export interface SummaryView {
   lines: number;
   working: boolean;
   error: string;
+}
+
+/** ext.rs Listed: an extension in the user's extensions folder. */
+export interface ExtensionInfo {
+  id: string;
+  title: string;
+  description: string;
+  enabled: boolean;
 }
 
 /** archive.rs SegmentInfo: the saved session's current segment. */

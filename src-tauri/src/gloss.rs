@@ -231,6 +231,7 @@ mod tests {
             key: Some(key),
             model: "claude-haiku-5-5".into(),
             effort: "low".into(),
+            max_tokens: llm::MAX_TOKENS,
         };
         let script = "# 開場\nHi everyone, thanks for having me.\n我們的工具不會替你作答。\nQ: 費用大概多少？\n";
         let t0 = std::time::Instant::now();
@@ -269,6 +270,7 @@ mod tests {
             key: Some(key),
             model: "claude-haiku-5-5".into(),
             effort: "low".into(),
+            max_tokens: llm::MAX_TOKENS,
         };
         let script = "# 開場\n本日はお招きいただきありがとうございます。\n我們的工具不會替你作答。\n";
         let (out, n) = fill_with(&reqwest::Client::new(), &target, "Japanese", &[], script, |_| {}).await.expect("fill");

@@ -1,0 +1,12 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "extensions",
+  "description": "Extension windows (experimental): pages the user put in the extensions folder, served through the ovext scheme. They draw, listen to the app's events and call the app's own commands.",
+  "windows": ["ext-*"],
+  "remote": {
+    "urls": ["ovext://localhost/*", "http://ovext.localhost/*"]
+  },
+  "permissions": [
+    "core:default"
+  ]
+}

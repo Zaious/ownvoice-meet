@@ -7,6 +7,7 @@ import { getVersion } from '@tauri-apps/api/app';
 import { invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
 import { openUrl } from '@tauri-apps/plugin-opener';
+import type { ExtensionInfo } from '../shared/types.ts';
 import type { CatalogModel, ChatgptStatus, LiveCaptionsSetup, MicCheck, Settings, UsageReport, UsageRow, Views } from '../shared/types.ts';
 import { setView } from '../shared/view.ts';
 import { judgeLevel } from './level.ts';
@@ -442,9 +443,51 @@ async function load(): Promise<void> {
   updateCheck.checked = s.update_check;
   speakerLabels.checked = s.speaker_labels;
   ready = true;
-  await Promise.all([showKeyState(), loadUsage(), showVersion()]);
+  await Promise.all([showKeyState(), loadUsage(), showVersion(), loadExtensions()]);
   if (s.update_check) void runCheck();
 }
+
+// ---------- extensions (experimental; ext.rs) ----------
+// The list applies as it is clicked, like the view controls; the save button does not touch it.
+const extList = document.querySelector<HTMLElement>('#ext-list')!;
+const extResult = document.querySelector<HTMLElement>('#ext-result')!;
+
+function showExtensionList(list: ExtensionInfo[]): void {
+  extList.replaceChildren();
+  if (list.length === 0) {
+    extList.append(el('p', 'hint', '外掛資料夾裡目前沒有外掛。'));
+    return;
+  }
+  for (const x of list) {
+    const label = el('label', 'check');
+    const box = document.createElement('input');
+    box.type = 'checkbox';
+    box.checked = x.enabled;
+    box.addEventListener('change', async () => {
+      try {
+        showExtensionList(await invoke<ExtensionInfo[]>('set_extension_enabled', { id: x.id, on: box.checked }));
+        extResult.textContent = '';
+      } catch (err) {
+        extResult.textContent = String(err);
+      }
+    });
+    label.append(box, document.createTextNode(` ${x.title}${x.description ? `：${x.description}` : ''}`));
+    extList.append(label);
+  }
+}
+
+async function loadExtensions(): Promise<void> {
+  showExtensionList(await invoke<ExtensionInfo[]>('list_extensions').catch(() => [] as ExtensionInfo[]));
+}
+
+document.querySelector('#open-ext-dir')!.addEventListener('click', async () => {
+  try {
+    await invoke('open_extensions_dir');
+    extResult.textContent = '放進資料夾後，重新打開設定就會出現在清單裡。';
+  } catch (err) {
+    extResult.textContent = `打不開：${String(err)}`;
+  }
+});
 
 // ---------- sound source and saving ----------
 const micBox = document.querySelector<HTMLElement>('#mic-box')!;
@@ -544,7 +587,7 @@ form.addEventListener('change', (e) => {
 });
 
 /** The form's settings. The view is not on this form; the Rust side keeps what the windows last set. */
-function collect(): Omit<Settings, 'view'> {
+function collect(): Omit<Settings, 'view' | 'extensions'> {
   return {
     stt_id: chosen('stt'),
     stt_language: field('stt_language').value.trim(),

@@ -26,7 +26,8 @@
     ],
     "security": {
       "csp": "default-src 'self'; connect-src 'self' ipc: http://ipc.localhost https://api.github.com; style-src 'self' 'unsafe-inline'; img-src 'self' data:"
-    }
+    },
+    "withGlobalTauri": true
   },
   "bundle": {
     "active": true,

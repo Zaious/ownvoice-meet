@@ -8,7 +8,7 @@ import { WebviewWindow } from '@tauri-apps/api/webviewWindow';
 import { isRegistered, register, unregister } from '@tauri-apps/plugin-global-shortcut';
 import { FollowBottom } from '../shared/follow.ts';
 import { newerRelease } from '../settings/version.ts';
-import type { Automation, Segment, SegmentInfo, Session, Settings, Views } from '../shared/types.ts';
+import type { Automation, ExtensionInfo, Segment, SegmentInfo, Session, Settings, Views } from '../shared/types.ts';
 import { setView, viewControls } from '../shared/view.ts';
 import { openWindow, toggleWindow, type OptionalWindow } from '../shared/windows.ts';
 
@@ -108,6 +108,23 @@ for (const name of ['reply', 'script', 'summary', 'settings'] as const) {
     await track(name, btn);
   });
 }
+
+// One button for each extension switched on in Settings (ext.rs); none unless the user added one.
+const extButtons = document.querySelector<HTMLElement>('#ext-buttons')!;
+function showExtensions(list: ExtensionInfo[]): void {
+  extButtons.replaceChildren();
+  for (const x of list.filter((e) => e.enabled)) {
+    const b = document.createElement('button');
+    b.textContent = x.title;
+    if (x.description) b.title = x.description;
+    b.addEventListener('click', () => {
+      invoke('open_extension', { id: x.id }).catch((err) => (status.textContent = String(err)));
+    });
+    extButtons.append(b);
+  }
+}
+void invoke<ExtensionInfo[]>('list_extensions').then(showExtensions);
+void listen<ExtensionInfo[]>('extensions', (e) => showExtensions(e.payload));
 
 listenBtn.addEventListener('click', async () => {
   const on = listenBtn.getAttribute('aria-pressed') !== 'true';

@@ -127,6 +127,8 @@ kbd { font: 11px var(--font-read); color: var(--muted); }
 .lc-setup .how button { margin-top: 4px; }
 .lc-setup .verdict { margin: 8px 0 0; font-size: 13px; }
 .about-name { margin: 0 0 4px; }
+.ext-list { display: grid; gap: 2px; margin: 0 0 6px; }
+#ext-buttons { display: contents; }
 .extlink { color: var(--accent); font-size: 13px; text-decoration: none; }
 .extlink:hover { text-decoration: underline; }
 .getkey, .outlink { color: var(--accent); font-size: 12px; text-decoration: none; margin-left: 4px; }

@@ -63,6 +63,9 @@ pub struct Settings {
     /// Ask GitHub once, 20 seconds after start, whether a newer version is out, and show a reminder.
     /// Off: GitHub is contacted only when the user presses Check for updates.
     pub update_check: bool,
+    /// Ids of the extensions switched on (ext.rs). Changed from the list in Settings as it is
+    /// clicked, not by the settings form.
+    pub extensions: Vec<String>,
     /// How the windows look. Changed live from the windows (set_view), not by the settings form.
     pub view: Views,
 }
@@ -181,6 +184,7 @@ impl Default for Settings {
             idle_pause_min: 3.0,
             idle_end_min: 20.0,
             update_check: true,
+            extensions: Vec::new(),
             summary_every_min: 5.0,
             speaker_labels: false,
             view: Views::default(),
@@ -245,7 +249,17 @@ fn load_raw(app: &AppHandle) -> Settings {
 pub fn save(app: &AppHandle, s: &Settings) -> Result<(), String> {
     let _w = WRITE.lock().map_err(|_| "settings lock is poisoned")?;
     let mut s = s.clone();
-    s.view = load(app).view;
+    let kept = load(app);
+    s.view = kept.view;
+    s.extensions = kept.extensions;
+    write(app, &s)
+}
+
+/// Change the list of extensions switched on.
+pub fn update_extensions(app: &AppHandle, change: impl FnOnce(&mut Vec<String>)) -> Result<(), String> {
+    let _w = WRITE.lock().map_err(|_| "settings lock is poisoned")?;
+    let mut s = load(app);
+    change(&mut s.extensions);
     write(app, &s)
 }
 

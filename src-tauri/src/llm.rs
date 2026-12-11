@@ -34,7 +34,12 @@ pub struct Target {
     pub key: Option<String>,
     pub model: String,
     pub effort: String,
+    /// The most the model may write in one answer, thinking included (Claude's API asks for it).
+    pub max_tokens: u32,
 }
+
+/// Plenty for a caption line, a reply or a summary.
+pub const MAX_TOKENS: u32 = 4000;
 
 pub fn target(s: &Settings) -> Result<Target, String> {
     let m = catalog::find(&s.llm_id).ok_or_else(|| format!("unknown model {}", s.llm_id))?;
@@ -69,7 +74,7 @@ pub fn target(s: &Settings) -> Result<Target, String> {
             (url.to_string(), m.api_model.to_string(), Some(key))
         }
     };
-    Ok(Target { catalog_id: m.id.to_string(), transport: m.transport, url, key, model, effort })
+    Ok(Target { catalog_id: m.id.to_string(), transport: m.transport, url, key, model, effort, max_tokens: MAX_TOKENS })
 }
 
 /// A target with a given key, for live checks in other modules (chatgpt.rs).
@@ -109,7 +114,7 @@ async fn stream_until(client: &reqwest::Client, t: &Target, system: Vec<Value>, 
     } else if anthropic {
         let mut body = json!({
             "model": t.model,
-            "max_tokens": 4000,
+            "max_tokens": t.max_tokens,
             "stream": true,
             "system": system,
             "messages": [{ "role": "user", "content": user }],
@@ -344,7 +349,7 @@ mod tests {
             "gemini" => GEMINI_COMPAT_URL,
             _ => OPENAI_URL,
         };
-        Target { catalog_id: id.into(), transport: m.transport, url: url.into(), key: Some(key.into()), model: m.api_model.into(), effort: if s.llm_effort == "auto" { m.min_effort.into() } else { s.llm_effort } }
+        Target { catalog_id: id.into(), transport: m.transport, url: url.into(), key: Some(key.into()), model: m.api_model.into(), effort: if s.llm_effort == "auto" { m.min_effort.into() } else { s.llm_effort }, max_tokens: MAX_TOKENS }
     }
 
     #[test]
@@ -465,7 +470,7 @@ mod compat_tests {
         let client = reqwest::Client::new();
         for (id, url) in [("gpt-6-luna", OPENAI_URL), ("gemini-3.5-flash-lite", GEMINI_COMPAT_URL)] {
             let m = catalog::find(id).unwrap();
-            let t = Target { catalog_id: id.into(), transport: m.transport, url: url.into(), key: Some("invalid-key".into()), model: m.api_model.into(), effort: m.min_effort.into() };
+            let t = Target { catalog_id: id.into(), transport: m.transport, url: url.into(), key: Some("invalid-key".into()), model: m.api_model.into(), effort: m.min_effort.into(), max_tokens: MAX_TOKENS };
             let err = stream(&client, &t, vec![], "hi".into(), |_| {}).await.expect_err("must fail");
             println!("{id}: {err}");
             assert!(err.starts_with("401") || err.starts_with("400") || err.starts_with("403"), "{id}: status first: {err}");

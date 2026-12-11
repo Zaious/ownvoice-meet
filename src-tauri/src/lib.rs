@@ -12,6 +12,7 @@ mod captions;
 mod catalog;
 mod chatgpt;
 mod demo;
+mod ext;
 mod gemini;
 mod gloss;
 mod idle;
@@ -635,6 +636,8 @@ pub fn run() {
         .plugin(tauri_plugin_global_shortcut::Builder::new().build())
         // Opens the providers' key pages from Settings; capabilities/settings-links.json lists them.
         .plugin(tauri_plugin_opener::init())
+        // Extension pages come from the user's extensions folder (ext.rs).
+        .register_uri_scheme_protocol(ext::SCHEME, ext::serve)
         // The reply and script windows leave screen capture as they are made, not after they draw.
         .plugin(tauri::plugin::Builder::<tauri::Wry>::new("view").on_window_ready(view::on_window_ready).build())
         .manage(Mutex::new(Session::default()))
@@ -690,6 +693,13 @@ pub fn run() {
             start_demo,
             clear_captions,
             get_summary,
+            ext::list_extensions,
+            ext::set_extension_enabled,
+            ext::open_extension,
+            ext::open_extensions_dir,
+            ext::ext_ask,
+            ext::ext_data_read,
+            ext::ext_data_write,
             summarize_now,
             list_microphones,
             mic_check,
@@ -728,6 +738,19 @@ pub fn run() {
             // Batches of finished lines every few minutes; the live summary is one taker.
             batch::register(app.handle(), summary::on_batch);
             batch::start(app.handle().clone());
+            // OWNVOICE_EXT_OPEN=<id> opens an extension that is switched on at start (debug builds:
+            // checks and demos).
+            if cfg!(debug_assertions) {
+                if let Ok(name) = std::env::var("OWNVOICE_EXT_OPEN") {
+                    let handle = app.handle().clone();
+                    tauri::async_runtime::spawn(async move {
+                        tokio::time::sleep(std::time::Duration::from_secs(2)).await;
+                        if let Err(e) = ext::open_extension(handle.clone(), name).await {
+                            set_status(&handle, format!("extension: {e}"));
+                        }
+                    });
+                }
+            }
             // Marks the next segment from anywhere (the meeting app or slides in front).
             {
                 use tauri_plugin_global_shortcut::{GlobalShortcutExt, ShortcutState};

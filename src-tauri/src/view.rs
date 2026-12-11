@@ -27,8 +27,8 @@ pub struct ClickThrough {
 /// Exclude the window from capture (SetWindowDisplayAffinity WDA_EXCLUDEFROMCAPTURE on Windows 10
 /// 2004 and later; older Windows ignores it).
 pub fn protect(app: &AppHandle, on: bool) {
-    for label in PRIVATE {
-        if let Some(w) = app.get_webview_window(label) {
+    for (label, w) in app.webview_windows() {
+        if PRIVATE.contains(&label.as_str()) || crate::ext::is_extension_window(&label) {
             let _ = w.set_content_protected(on);
         }
     }
@@ -36,7 +36,8 @@ pub fn protect(app: &AppHandle, on: bool) {
 
 /// Called for every new window, before its page draws anything.
 pub fn on_window_ready(w: Window) {
-    if PRIVATE.contains(&w.label()) {
+    // Extension windows stay out of screen sharing with the reply and the script.
+    if PRIVATE.contains(&w.label()) || crate::ext::is_extension_window(w.label()) {
         let _ = w.set_content_protected(settings::load(w.app_handle()).view.hide_from_capture);
     }
     if w.label() == "reply" {
