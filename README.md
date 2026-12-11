@@ -19,7 +19,7 @@ Gemini Live 聽、Claude Haiku 5.5 翻；語音辨識把 Jane 聽成了 Jinn。�
 
 我英文看得懂，但開會時常常一下子想不出該怎麼說。用 OwnVoice Meet，你用中文打出想說的意思，它給你一句說得出口的英文，你照著唸。它不替你作答：話是你自己的，聲音也是你自己的。別人說的英文，字幕會即時接上中文意思；事先準備好的回答，就放在旁邊的中英對照講稿裡。
 
-> **狀態：0.5.1 · Windows 10、11 與 macOS 11 以上（Mac 版測試中） · Mac 版的程式內更新還沒實測過。**
+> **狀態：0.6.0 · Windows 10、11 與 macOS 11 以上（Mac 版測試中） · Mac 版的程式內更新還沒實測過。**
 
 程式免費 · 用你自己的 API key 或 ChatGPT 方案，也可以全部在電腦上跑，不用 key、不花錢 · 雲端語音辨識每小時約 0.18～1.02 美元，翻譯選最快一級約幾美分（牌價估算，2026-10-17；見「[服務與費用](#服務與費用)」）
 
@@ -121,6 +121,7 @@ Get-FileHash .\OwnVoice.Meet_x.y.z_x64-setup.exe -Algorithm SHA256
 - [變更紀錄](CHANGELOG.md)：每一版改了什麼
 - [架構](docs/ARCHITECTURE.md)（英文）：程式怎麼分工、哪些測試要手動跑
 - [在自己的伺服器上執行](docs/LOCAL.md)（英文）
+- [自定義層：外掛接口（實驗）](docs/EXTENSIONS.md)：在 app 上面加自己的一層視窗，收得到字幕、能用你選的模型；0.6.0 起，之後可能會改
 - [產品網站](https://ownvoice.chroniclecore.com/)
 
 ## 隱私
@@ -161,7 +162,7 @@ key 存在系統的認證管理員（Windows 認證管理員、Mac 鑰匙圈）�
 
 ## 這是怎麼做的
 
-OwnVoice Meet 做什麼、主張什麼由我決定，每次發布由我負責。程式與文件大部分由 AI agent 撰寫：到 0.5.1 為止的 69 個 commit 中，66 個帶有 AI 共同作者標記（`Co-Authored-By`），在 git 歷史裡查得到；另外 3 個是合併 commit。CI 每次 push 都會跑型別檢查、前端測試與 Rust 測試，並在乾淨的 Windows 與 macOS 機器上建置（見 [ci.yml](.github/workflows/ci.yml)）；需要真實服務或喇叭的測試不在 CI 裡跑，清單在 [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)。
+OwnVoice Meet 做什麼、主張什麼由我決定，每次發布由我負責。程式與文件大部分由 AI agent 撰寫：到 0.6.0 為止的 72 個 commit 中，69 個帶有 AI 共同作者標記（`Co-Authored-By`），在 git 歷史裡查得到；另外 3 個是合併 commit。CI 每次 push 都會跑型別檢查、前端測試與 Rust 測試，並在乾淨的 Windows 與 macOS 機器上建置（見 [ci.yml](.github/workflows/ci.yml)）；需要真實服務或喇叭的測試不在 CI 裡跑，清單在 [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)。
 
 程式裡的翻譯、回覆的英文和摘要，是你選的語言模型當場產生的，沒有人逐句查過。照著唸之前，請自己看一眼。
 

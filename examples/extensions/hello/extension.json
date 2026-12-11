@@ -1,0 +1,5 @@
+{
+  "title": "Hello",
+  "description": "範例：列出講完的字幕，問模型一句話，存成檔案。",
+  "window": { "width": 420, "height": 560, "alwaysOnTop": true }
+}
