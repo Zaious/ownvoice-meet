@@ -1,13 +1,15 @@
 // Extensions (experimental). A folder in <config>/extensions/<id>/ holding an index.html is a page
 // the app can open in its own window, once it is switched on in Settings. The page is served from
 // that folder through the `ovext` scheme; it listens to the app's events (captions, status, segments)
-// and calls the app's commands like the app's own windows do, plus three made for it here: ask the
-// chosen language model, and read and write files in a data folder of its own.
+// and calls the app's commands like the app's own windows do, plus a few made for it here: ask the
+// chosen language model, read and write files in a data folder of its own, and send requests to the
+// hosts its extension.json lists (the app sends them, with a key from Settings if asked).
 // Nothing ships with the app. An extension is whatever the user puts in that folder, and it is
 // trusted like the app itself: it sees the captions and can use the model on the user's key.
 
+use std::collections::HashMap;
 use std::path::PathBuf;
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use serde::{Deserialize, Serialize};
 use serde_json::json;
@@ -23,6 +25,7 @@ const LABEL_PREFIX: &str = "ext-";
 /// One file an extension keeps (a ledger, the marks on its cards) stays a small text file.
 const DATA_MAX_BYTES: usize = 4 * 1024 * 1024;
 const ASK_MAX_TOKENS: u32 = 8000;
+const FETCH_TIMEOUT: Duration = Duration::from_secs(60);
 
 pub fn dir(app: &AppHandle) -> Result<PathBuf, String> {
     settings::config_dir(app).map(|d| d.join("extensions"))
@@ -95,6 +98,8 @@ struct Manifest {
     title: String,
     description: String,
     window: WindowSpec,
+    /// Hosts the extension may send requests to through the app (ext_fetch), e.g. "api.example.com".
+    connect: Vec<String>,
 }
 
 #[derive(Deserialize)]
@@ -289,9 +294,92 @@ pub fn ext_data_write(app: AppHandle, window: WebviewWindow, file: String, text:
     std::fs::rename(&tmp, &path).map_err(|e| e.to_string())
 }
 
+/// The API host a stored key belongs to: a key is only ever sent there.
+fn key_host(provider: &str) -> Option<&'static str> {
+    match provider {
+        "anthropic" => Some("api.anthropic.com"),
+        "openai" => Some("api.openai.com"),
+        "gemini" => Some("generativelanguage.googleapis.com"),
+        _ => None,
+    }
+}
+
+/// A header value with `{key:<provider>}` replaced by that provider's key from Settings, so the
+/// page never holds a key. Refused unless the request goes to that provider's own API host.
+fn with_key(value: &str, host: &str, key_of: impl Fn(&str) -> Option<String>) -> Result<String, String> {
+    let Some(start) = value.find("{key:") else { return Ok(value.to_string()) };
+    let end = value[start..].find('}').map(|i| start + i).ok_or("unfinished {key:...}")?;
+    let provider = &value[start + 5..end];
+    if key_host(provider) != Some(host) {
+        return Err(format!("the {provider} key is not sent to {host}"));
+    }
+    let key = key_of(provider).ok_or_else(|| format!("沒有設定 {} 的 API key（請到設定填寫）", settings::display_name(provider)))?;
+    Ok(format!("{}{key}{}", &value[..start], &value[end + 1..]))
+}
+
+#[derive(Serialize)]
+pub struct Fetched {
+    status: u16,
+    body: String,
+}
+
+/// An HTTPS request from the calling extension to a host its extension.json lists under "connect".
+/// The app sends it, so the page needs no network access of its own; the answer comes back as text.
+#[tauri::command]
+pub async fn ext_fetch(app: AppHandle, window: WebviewWindow, url: String, method: Option<String>, headers: Option<HashMap<String, String>>, body: Option<String>) -> Result<Fetched, String> {
+    let id = caller(&window)?;
+    let target = url.parse::<tauri::Url>().map_err(|e| e.to_string())?;
+    let host = target.host_str().unwrap_or_default().to_ascii_lowercase();
+    if target.scheme() != "https" || host.is_empty() {
+        return Err("only https addresses".into());
+    }
+    if !manifest(&app, &id).connect.iter().any(|h| h.trim().eq_ignore_ascii_case(&host)) {
+        return Err(format!("{host} is not in this extension's connect list"));
+    }
+    let method = reqwest::Method::from_bytes(method.as_deref().unwrap_or("GET").to_ascii_uppercase().as_bytes()).map_err(|e| e.to_string())?;
+    let mut req = app.state::<Http>().0.request(method, target).timeout(FETCH_TIMEOUT);
+    for (name, value) in headers.unwrap_or_default() {
+        req = req.header(name, with_key(&value, &host, settings::get_key)?);
+    }
+    if let Some(b) = body {
+        req = req.body(b);
+    }
+    let resp = req.send().await.map_err(|e| e.to_string())?;
+    let status = resp.status().as_u16();
+    let bytes = resp.bytes().await.map_err(|e| e.to_string())?;
+    if bytes.len() > DATA_MAX_BYTES {
+        return Err("the answer is too large".into());
+    }
+    Ok(Fetched { status, body: String::from_utf8_lossy(&bytes).into_owned() })
+}
+
+/// Open a web address from an extension window in the browser.
+#[tauri::command]
+pub fn ext_open_url(window: WebviewWindow, url: String) -> Result<(), String> {
+    caller(&window)?;
+    let target = url.parse::<tauri::Url>().map_err(|e| e.to_string())?;
+    if target.scheme() != "https" {
+        return Err("only https addresses".into());
+    }
+    tauri_plugin_opener::open_url(target.as_str(), None::<&str>).map_err(|e| e.to_string())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_key_only_goes_to_its_own_api() {
+        let key = |p: &str| (p == "gemini").then(|| "SECRET".to_string());
+        assert_eq!(with_key("plain", "example.com", key).unwrap(), "plain");
+        assert_eq!(with_key("{key:gemini}", "generativelanguage.googleapis.com", key).unwrap(), "SECRET");
+        assert_eq!(with_key("Bearer {key:gemini}", "generativelanguage.googleapis.com", key).unwrap(), "Bearer SECRET");
+        assert!(with_key("{key:gemini}", "example.com", key).is_err(), "not to another host");
+        assert!(with_key("{key:gemini}", "api.anthropic.com", key).is_err(), "not to another provider");
+        assert!(with_key("{key:local}", "localhost", key).is_err(), "only the providers with a fixed host");
+        assert!(with_key("{key:anthropic}", "api.anthropic.com", key).is_err(), "no key set");
+        assert!(with_key("{key:gemini", "generativelanguage.googleapis.com", key).is_err());
+    }
 
     #[test]
     fn only_plain_names_are_served() {

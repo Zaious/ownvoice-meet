@@ -700,6 +700,8 @@ pub fn run() {
             ext::ext_ask,
             ext::ext_data_read,
             ext::ext_data_write,
+            ext::ext_fetch,
+            ext::ext_open_url,
             summarize_now,
             list_microphones,
             mic_check,
