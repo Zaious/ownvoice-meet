@@ -4,9 +4,13 @@ OwnVoice Meet 每一版改了什麼，寫給使用者看。格式參考 [Keep a 
 
 ## [Unreleased]
 
+## [0.6.1] - 2026-12-20
+
 - 本機辨識：修正從 12 月 14 日起下載不了模型的問題。Hugging Face 上英文 Parakeet 的檔案被重新上傳，下載後核對不符，就被刪掉了。現在每個模型都固定從測試過的那個版本下載。
 - 本機辨識的日文改用 NVIDIA 的日文版 Parakeet。「別人說的語言」選日文時，只要下載約 656 MB 的日文模型，不必下載原本約 910 MB 的那組。用 350 句日文（電視節目口語和朗讀）實測，錯字率從 12.8% 降到 7.7%，電視口語從 21.5% 降到 9.8%。
 - 本機辨識選「自動偵測」時，日文和韓文不會再交給只懂歐洲語言的 Parakeet：日文句子在下載過日文模型時用它，否則用 SenseVoice；韓文用 SenseVoice。
+- 字幕：講者一直不停頓時，一行字幕不會再越拉越長，大約 45 個英文字就在最近的句尾切開。用一場兩小時的會議重播測試：原本最長的一行有 1,028 個字，現在最長 101 個字。
+- 翻譯回來是英文，或上面多了說明文字時，會再請模型翻一次（所有模型都會，不只本機翻譯）；中文後面的英文標點改成中文標點。
 
 ## [0.6.0] - 2026-12-11
 
@@ -80,7 +84,9 @@ OwnVoice Meet 每一版改了什麼，寫給使用者看。格式參考 [Keep a 
 
 - 第一個公開版本：字幕與中文翻譯、回覆提詞（打中文、唸英文）、中英對照講稿。
 
-[Unreleased]: https://github.com/Zaious/ownvoice-meet/compare/v0.5.1...HEAD
+[Unreleased]: https://github.com/Zaious/ownvoice-meet/compare/v0.6.1...HEAD
+[0.6.1]: https://github.com/Zaious/ownvoice-meet/releases/tag/v0.6.1
+[0.6.0]: https://github.com/Zaious/ownvoice-meet/releases/tag/v0.6.0
 [0.5.1]: https://github.com/Zaious/ownvoice-meet/releases/tag/v0.5.1
 [0.5.0]: https://github.com/Zaious/ownvoice-meet/releases/tag/v0.5.0
 [0.4.0]: https://github.com/Zaious/ownvoice-meet/releases/tag/v0.4.0
