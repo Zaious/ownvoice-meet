@@ -8,3 +8,8 @@ LLAMA_LIB_PROFILE = "Release"
 # The /MT flag alone is overruled by llama.cpp's CMake (CMAKE_MSVC_RUNTIME_LIBRARY); this toolchain
 # file sets that too. The cmake crate reads it for this target only, so the Mac build is untouched.
 CMAKE_TOOLCHAIN_FILE_x86_64-pc-windows-msvc = { value = "cmake/msvc-static-crt.cmake", relative = true }
+# llama.cpp's bundled HTTP client looks for OpenSSL to download models over HTTPS, which the app
+# never asks it to do. On 2026-12-20 GitHub's Mac runners had Homebrew's OpenSSL 4: CMake found
+# libcrypto but made no OpenSSL::SSL target, and configuring llama.cpp failed. llama-cpp-sys-2 passes
+# CMAKE_* variables on to CMake, so this skips the search everywhere.
+CMAKE_DISABLE_FIND_PACKAGE_OpenSSL = "TRUE"

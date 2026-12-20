@@ -162,7 +162,7 @@ key 存在系統的認證管理員（Windows 認證管理員、Mac 鑰匙圈）�
 
 ## 這是怎麼做的
 
-OwnVoice Meet 做什麼、主張什麼由我決定，每次發布由我負責。程式與文件大部分由 AI agent 撰寫：到 0.6.1 為止的 76 個 commit 中，73 個帶有 AI 共同作者標記（`Co-Authored-By`），在 git 歷史裡查得到；另外 3 個是合併 commit。CI 每次 push 都會跑型別檢查、前端測試與 Rust 測試，並在乾淨的 Windows 與 macOS 機器上建置（見 [ci.yml](.github/workflows/ci.yml)）；需要真實服務或喇叭的測試不在 CI 裡跑，清單在 [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)。
+OwnVoice Meet 做什麼、主張什麼由我決定，每次發布由我負責。程式與文件大部分由 AI agent 撰寫：到 0.6.1 為止的 77 個 commit 中，74 個帶有 AI 共同作者標記（`Co-Authored-By`），在 git 歷史裡查得到；另外 3 個是合併 commit。CI 每次 push 都會跑型別檢查、前端測試與 Rust 測試，並在乾淨的 Windows 與 macOS 機器上建置（見 [ci.yml](.github/workflows/ci.yml)）；需要真實服務或喇叭的測試不在 CI 裡跑，清單在 [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)。
 
 程式裡的翻譯、回覆的英文和摘要，是你選的語言模型當場產生的，沒有人逐句查過。照著唸之前，請自己看一眼。
 

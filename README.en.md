@@ -162,7 +162,7 @@ Many people asked for the tool afterwards. OwnVoice Meet is that tool rebuilt to
 
 ## How this was made
 
-I decide what OwnVoice Meet does and what it claims, and I answer for every release. AI agents wrote most of the code and the documentation: of the 76 commits up to 0.6.1, 73 carry an AI co-author trailer (`Co-Authored-By`) that you can see in the git history; the other 3 are merge commits. On every push, CI runs the type check, the front-end tests and the Rust tests, and builds the app on clean Windows and macOS machines (see [ci.yml](.github/workflows/ci.yml)); tests that need real services or speakers do not run in CI, and [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) lists them.
+I decide what OwnVoice Meet does and what it claims, and I answer for every release. AI agents wrote most of the code and the documentation: of the 77 commits up to 0.6.1, 74 carry an AI co-author trailer (`Co-Authored-By`) that you can see in the git history; the other 3 are merge commits. On every push, CI runs the type check, the front-end tests and the Rust tests, and builds the app on clean Windows and macOS machines (see [ci.yml](.github/workflows/ci.yml)); tests that need real services or speakers do not run in CI, and [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) lists them.
 
 The translations, the English for your replies and the summaries in the app are written on the spot by the language model you choose, and no person checks them sentence by sentence. Look before you read one aloud.
 
