@@ -146,7 +146,7 @@ pub const MODELS: &[Model] = &[
         price_note: "在你的電腦上跑",
         speed: "每句講完約 0.5–1 秒出字",
         strength: "免費、聲音不離開電腦、不需要 key；英文接近 Gemini，中英夾雜也聽得懂；也聽得懂日文、韓文",
-        caution: "第一次要下載約 910 MB 的模型；聆聽時約占 1 GB 記憶體；沒有灰字",
+        caution: "第一次要下載約 910 MB 的模型（只聽日文的話改下載約 656 MB 的日文模型）；聆聽時約占 1 GB 記憶體；沒有灰字",
         needs: "在設定下載模型（一次）",
         available: true,
     },

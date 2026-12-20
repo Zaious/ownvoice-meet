@@ -114,8 +114,13 @@ llamaBtn.addEventListener('click', async () => {
 const sherpaBtn = document.querySelector<HTMLButtonElement>('#sherpa-download')!;
 const sherpaState = document.querySelector<HTMLElement>('#sherpa-state')!;
 
+// Japanese has its own model (NVIDIA's Japanese Parakeet) and needs nothing else.
+const sherpaLanguage = (): string => field('stt_language').value.trim();
+
 async function showSherpa(): Promise<void> {
-  const ready = await invoke<boolean>('local_stt_ready');
+  const japanese = sherpaLanguage().startsWith('ja');
+  sherpaBtn.textContent = japanese ? '下載本機辨識模型（日文，約 656 MB）' : '下載本機辨識模型（約 910 MB）';
+  const ready = await invoke<boolean>('local_stt_ready', { language: sherpaLanguage() });
   sherpaBtn.hidden = ready;
   sherpaState.textContent = ready ? '✓ 模型已在這台電腦上，可以按「聆聽」。' : '還沒下載。';
 }
@@ -127,7 +132,7 @@ sherpaBtn.addEventListener('click', async () => {
     sherpaState.textContent = `下載中… ${mb(e.payload.done)} / ${mb(e.payload.total)} MB`;
   });
   try {
-    await invoke('prepare_local_stt');
+    await invoke('prepare_local_stt', { language: sherpaLanguage() });
     await showSherpa();
   } catch (err) {
     sherpaState.textContent = `沒有下載完成：${String(err)}（再按一次會從沒下載完的檔案接著下載）`;
@@ -253,6 +258,7 @@ async function checkLiveCaptions(): Promise<void> {
 
 field('stt_language').addEventListener('change', () => {
   if (!lcBox.hidden) void checkLiveCaptions();
+  if (!document.querySelector<HTMLElement>('#stt-sherpa')!.hidden) void showSherpa();
 });
 
 async function showKeyState(): Promise<void> {

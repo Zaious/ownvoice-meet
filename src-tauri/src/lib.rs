@@ -258,7 +258,7 @@ fn set_listening(app: AppHandle, listener: State<'_, Mutex<Listener>>, on: bool)
     let record_only = m.transport == RECORD_ONLY;
     // Each option needs its own key (local servers may not need one).
     let key = settings::get_key(m.provider);
-    if m.provider == "sherpa" && !models::ready(&app, &models::LOCAL_STT) {
+    if m.provider == "sherpa" && !models::ready(&app, local_stt::files(&s.stt_language)) {
         set_status(&app, "本機辨識的模型還沒下載：請到「設定」的「聽」按「下載本機辨識模型」");
         return Ok(false);
     }
@@ -557,17 +557,19 @@ async fn prepare_speakers(app: AppHandle) -> Result<(), String> {
     models::download(&app, &client, &models::SPEAKERS, "speaker-models").await
 }
 
-/// Local recognition: whether its models (about 910 MB) are on this computer.
+/// Local recognition: whether the models for this language (about 910 MB, or 656 MB for Japanese)
+/// are on this computer.
 #[tauri::command]
-fn local_stt_ready(app: AppHandle) -> bool {
-    models::ready(&app, &models::LOCAL_STT)
+fn local_stt_ready(app: AppHandle, language: String) -> bool {
+    models::ready(&app, local_stt::files(&language))
 }
 
-/// Downloads the local recognition models; progress arrives as "local-stt-models" events.
+/// Downloads the local recognition models for this language; progress arrives as
+/// "local-stt-models" events.
 #[tauri::command]
-async fn prepare_local_stt(app: AppHandle) -> Result<(), String> {
+async fn prepare_local_stt(app: AppHandle, language: String) -> Result<(), String> {
     let client = app.state::<llm::Http>().0.clone();
-    models::download(&app, &client, &models::LOCAL_STT, "local-stt-models").await
+    models::download(&app, &client, local_stt::files(&language), "local-stt-models").await
 }
 
 /// Local translation: whether its model (about 1.1 GB) is on this computer.

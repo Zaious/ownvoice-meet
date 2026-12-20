@@ -9,10 +9,11 @@ dependencies pulled in by Cargo and npm carry their own licences and are not lis
 - llama.cpp (https://github.com/ggml-org/llama.cpp), MIT License: built from source into the app through the `llama-cpp-2` crate (MIT or Apache-2.0).
 - Qwen3 1.7B by the Qwen team, Alibaba Cloud (https://huggingface.co/Qwen/Qwen3-1.7B), Apache License 2.0; the Q4_K_M GGUF quantization by Unsloth (https://huggingface.co/unsloth/Qwen3-1.7B-GGUF). Downloaded on first use, not shipped with the app.
 
-## Local speech recognition: two models
+## Local speech recognition: three models
 
 Downloaded on first use, not shipped with the app, run with sherpa-onnx (below):
 - Parakeet TDT 0.6B v3 by NVIDIA (https://huggingface.co/nvidia/parakeet-tdt-0.6b-v3), Creative Commons Attribution 4.0 (https://creativecommons.org/licenses/by/4.0/); the int8 ONNX export by the sherpa-onnx project. NVIDIA does not endorse OwnVoice Meet.
+- Parakeet TDT-CTC 0.6B ja by NVIDIA (https://huggingface.co/nvidia/parakeet-tdt_ctc-0.6b-ja), Creative Commons Attribution 4.0 (https://creativecommons.org/licenses/by/4.0/); the int8 ONNX export of its CTC decoder by the sherpa-onnx project. Used for Japanese. NVIDIA does not endorse OwnVoice Meet.
 - SenseVoice Small by Alibaba's FunAudioLLM team (https://github.com/FunAudioLLM/SenseVoice), FunASR Model Open Source License Agreement 1.1 (https://github.com/modelscope/FunASR/blob/main/MODEL_LICENSE); the int8 ONNX export of 2024-07-17 by the sherpa-onnx project.
 
 ## Speaker labels: sherpa-onnx and two models
