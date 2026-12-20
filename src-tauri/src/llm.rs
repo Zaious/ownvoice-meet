@@ -268,25 +268,27 @@ pub async fn translate(app: &AppHandle, id: u64, en: &str, early: bool, stop: &A
     let mut zh = String::new();
     let res = stream_until(&client, &t, system, prompts::listen_user(&ctx, en, early), false, |d| {
         zh.push_str(d);
-        show(&zh::to_taiwan(&zh));
+        show(&zh::subtitle(&zh));
     }, || stop.load(Ordering::SeqCst))
     .await;
     let mut out = match res {
         Ok(u) => {
             usage::add_tokens(app, &t.catalog_id, Tally { early: u64::from(early), ..u });
-            zh::to_taiwan(&zh)
+            zh::subtitle(&zh)
         }
         Err(e) => return Err(format!("翻譯失敗：{e}")),
     };
-    // The small local model now and then gives the English back untranslated (2 or 3 lines in 30
-    // of the roundtable clip): ask once more, plainly, for the final translation.
-    if t.transport == "llama" && !early && !stop.load(Ordering::SeqCst) && !crate::captions::reads_as_subtitle(&out) {
+    // A model now and then gives the English back untranslated, or puts notes to itself above the
+    // translation (the small local model: 2 or 3 lines in 30 of the roundtable clip; Claude Haiku
+    // 5.5: 7 lines in 132 of a two-hour talk): ask once more, plainly, for the final translation.
+    // (A short line, a name or "OK", may rightly hold no Chinese.)
+    if (t.transport == "llama" || en.split_whitespace().count() >= 8) && !early && !stop.load(Ordering::SeqCst) && !crate::captions::reads_as_subtitle(&out) {
         let again = format!("{}\n\nOutput only Traditional Chinese (繁體中文). Do not repeat the English.", prompts::listen_user(&ctx, en, false));
         let system = prompts::system_blocks(prompts::LISTEN_SYSTEM, &prompts::parse_glossary(&s.glossary), &script);
         let mut retry = String::new();
         if let Ok(u) = stream_until(&client, &t, system, again, false, |d| retry.push_str(d), || stop.load(Ordering::SeqCst)).await {
             usage::add_tokens(app, &t.catalog_id, u);
-            let retry = zh::to_taiwan(&retry);
+            let retry = zh::subtitle(&retry);
             if crate::captions::reads_as_subtitle(&retry) {
                 show(&retry);
                 out = retry;
@@ -483,6 +485,68 @@ mod compat_tests {
 mod script_probe {
     use super::*;
     use super::tests::target_for;
+
+    // A saved session's English, cut as captions.rs cuts it now and translated again (no speech
+    // recognition). OWNVOICE_REPLAY is a JSON list of [seconds, english, chinese] and
+    // OWNVOICE_REPLAY_OUT the file the new lines go to:
+    //   cargo test --lib -- --ignored --nocapture replay_saved_lines
+    #[tokio::test]
+    #[ignore]
+    async fn replay_saved_lines() {
+        let _ = dotenvy::from_path(concat!(env!("CARGO_MANIFEST_DIR"), "/../.env.local"));
+        let _ = rustls::crypto::ring::default_provider().install_default();
+        let client = reqwest::Client::new();
+        let key = std::env::var("ANTHROPIC_API_KEY").expect("ANTHROPIC_API_KEY");
+        let t = target_for("claude-haiku-5-5", &key);
+        let saved: Vec<(f64, String, String)> = serde_json::from_str(&std::fs::read_to_string(std::env::var("OWNVOICE_REPLAY").expect("OWNVOICE_REPLAY")).unwrap()).unwrap();
+        let mut lines: Vec<(f64, String)> = Vec::new();
+        for (at, en, _) in &saved {
+            lines.extend(crate::captions::cut_as_spoken(en).into_iter().map(|l| (*at, l)));
+        }
+        let words: Vec<usize> = lines.iter().map(|(_, l)| l.split_whitespace().count()).collect();
+        println!("{} saved lines -> {} lines; longest {} words", saved.len(), lines.len(), words.iter().max().unwrap());
+        let jobs = (0..lines.len()).map(|i| {
+            let (client, t, lines) = (&client, &t, &lines);
+            async move {
+                let ctx: Vec<String> = lines[i.saturating_sub(12)..i].iter().map(|(_, l)| format!("Them: {l}")).collect();
+                let en = &lines[i].1;
+                let system = || prompts::system_blocks(prompts::LISTEN_SYSTEM, &[], "");
+                let mut raw = String::new();
+                let mut used = stream(client, t, system(), prompts::listen_user(&ctx, en, false), |d| raw.push_str(d)).await.expect("translation");
+                let first_ok = crate::captions::reads_as_subtitle(&zh::subtitle(&raw));
+                let mut out = zh::subtitle(&raw);
+                let mut retried = false;
+                if !first_ok && en.split_whitespace().count() >= 8 {
+                    retried = true;
+                    let again = format!("{}\n\nOutput only Traditional Chinese (繁體中文). Do not repeat the English.", prompts::listen_user(&ctx, en, false));
+                    let mut retry = String::new();
+                    let u = stream(client, t, system(), again, |d| retry.push_str(d)).await.expect("retry");
+                    used = Tally { input: used.input + u.input, cached: used.cached + u.cached, cache_write: used.cache_write + u.cache_write, output: used.output + u.output, ..used };
+                    let retry = zh::subtitle(&retry);
+                    if crate::captions::reads_as_subtitle(&retry) {
+                        out = retry;
+                    }
+                }
+                (i, raw, out, first_ok, retried, used)
+            }
+        });
+        let mut done: Vec<_> = futures_util::stream::iter(jobs).buffer_unordered(8).collect().await;
+        done.sort_by_key(|d| d.0);
+        let m = catalog::MODELS.iter().find(|m| m.id == "claude-haiku-5-5").unwrap();
+        let (mut cost, mut bad_first, mut bad_end, mut retries, mut put_right) = (0.0, 0, 0, 0, 0);
+        let mut rows = Vec::new();
+        for (i, raw, out, first_ok, retried, u) in &done {
+            cost += catalog::cost(m, 0.0, u.input + u.cache_write, u.cached, u.output);
+            bad_first += usize::from(!first_ok);
+            retries += usize::from(*retried);
+            let ok = crate::captions::reads_as_subtitle(out);
+            bad_end += usize::from(!ok);
+            put_right += usize::from(&zh::subtitle(raw) != raw);
+            rows.push(serde_json::json!({"at": lines[*i].0, "en": lines[*i].1, "zh": out, "raw": raw, "first_ok": first_ok, "retried": retried, "ok": ok}));
+        }
+        std::fs::write(std::env::var("OWNVOICE_REPLAY_OUT").expect("OWNVOICE_REPLAY_OUT"), serde_json::to_string_pretty(&rows).unwrap()).unwrap();
+        println!("not a subtitle at first: {bad_first}; asked again: {retries}; still not a subtitle: {bad_end}; lines whose script or punctuation was put right: {put_right}; cost ${cost:.4}");
+    }
     // Does the caption prompt keep to Traditional Chinese on long unfinished lines?
     //   cargo test --lib -- --ignored --nocapture script_probe
     #[tokio::test]

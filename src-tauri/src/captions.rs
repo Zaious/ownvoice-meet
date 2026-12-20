@@ -8,6 +8,11 @@
 // cancels the older ones still running, and an older request never overwrites a newer one. The final
 // translation, started when the sentence ends, cancels the early ones and takes over the line once
 // its text has caught up with theirs.
+//
+// Long lines: a speaker who never pauses gives the recognizer no sentence end, and one line grows
+// for minutes (1,028 words in one session). Once a line is long enough it is cut here at its last
+// sentence end: the part before is finished and translated as its own line, and the rest goes on
+// in a new line. The provider keeps sending the whole text under the id it opened.
 // OWNVOICE_DEBUG=1 appends each translation, and each sentence end, to captions-debug.log in the
 // config folder, with times.
 
@@ -31,6 +36,12 @@ pub const EARLY_AFTER: Duration = Duration::from_secs(4);
 pub const EARLY_EVERY: Duration = Duration::from_secs(2);
 /// Shorter interim text is not worth an early translation.
 const EARLY_MIN_CHARS: usize = 20;
+/// A line still growing is cut at its last sentence end once it is this long (about 45 English words).
+const SPLIT_CHARS: usize = 260;
+/// With no sentence end in sight it is cut at a comma, or between words, at this length.
+const SPLIT_HARD_CHARS: usize = 520;
+/// Neither part of a cut is shorter than this.
+const SPLIT_MIN_CHARS: usize = 40;
 
 pub enum Failure {
     /// Retrying will not help (a rejected key, an unknown model): tell the user and stop.
@@ -41,7 +52,93 @@ pub enum Failure {
 
 /// Lines still being spoken or translated.
 #[derive(Default)]
-pub struct Lines(Mutex<HashMap<u64, Line>>);
+pub struct Lines(Mutex<HashMap<u64, Line>>, Mutex<HashMap<u64, Cut>>);
+
+/// A provider's line that was cut: the text it sends under its id starts with `taken`, already
+/// finished in earlier lines; what follows belongs to line `line`.
+struct Cut {
+    line: u64,
+    taken: String,
+}
+
+/// Where `text` (a line still growing) should be cut: the byte offset its second part starts at.
+fn split_at(text: &str) -> Option<usize> {
+    let n = text.chars().count();
+    if n < SPLIT_CHARS {
+        return None;
+    }
+    let chars: Vec<(usize, char)> = text.char_indices().collect();
+    // The offset after position `i` (and the spaces that follow), if both parts are long enough.
+    let after = |i: usize| {
+        let mut j = i + 1;
+        while j < n && chars[j].1.is_whitespace() {
+            j += 1;
+        }
+        (i + 1 >= SPLIT_MIN_CHARS && n - j >= SPLIT_MIN_CHARS).then(|| chars[j].0)
+    };
+    let spaced = |i: usize| i + 1 < n && chars[i + 1].1.is_whitespace();
+    let last = |ends: &dyn Fn(usize, char) -> bool| (0..n).rev().filter(|&i| ends(i, chars[i].1)).find_map(after);
+    let sentence = |i: usize, c: char| matches!(c, '。' | '？' | '！') || (matches!(c, '.' | '?' | '!') && spaced(i));
+    if let Some(at) = last(&sentence) {
+        return Some(at);
+    }
+    if n < SPLIT_HARD_CHARS {
+        return None;
+    }
+    let comma = |i: usize, c: char| matches!(c, '，' | '、' | '；') || (matches!(c, ',' | ';') && spaced(i));
+    last(&comma).or_else(|| last(&|_, c: char| c.is_whitespace())).or_else(|| Some(chars[n / 2].0))
+}
+
+/// The part of a provider's `text` that follows `taken`. A recognizer may revise what it sent
+/// before; then the same number of characters is skipped, up to the next word.
+fn after_taken<'a>(text: &'a str, taken: &str) -> &'a str {
+    if let Some(rest) = text.strip_prefix(taken) {
+        return rest.trim_start();
+    }
+    let skip = taken.chars().count();
+    let Some((at, _)) = text.char_indices().nth(skip) else { return "" };
+    let rest = &text[at..];
+    let mid_word = text[..at].chars().next_back().is_some_and(|c| c.is_ascii_alphanumeric()) && rest.chars().next().is_some_and(|c| c.is_ascii_alphanumeric());
+    if mid_word { rest.find(char::is_whitespace).map_or("", |i| &rest[i..]).trim_start() } else { rest.trim_start() }
+}
+
+/// The lines a provider's one line becomes when it arrives a word at a time (for replaying a
+/// saved transcript in tests).
+#[cfg(test)]
+pub(crate) fn cut_as_spoken(text: &str) -> Vec<String> {
+    let (mut lines, mut taken, mut grown) = (Vec::new(), String::new(), String::new());
+    for word in text.split_whitespace() {
+        if !grown.is_empty() {
+            grown.push(' ');
+        }
+        grown.push_str(word);
+        let rest = after_taken(&grown, &taken);
+        if let Some(at) = split_at(rest) {
+            lines.push(rest[..at].trim_end().to_string());
+            taken = grown[..grown.len() - rest.len() + at].to_string();
+        }
+    }
+    let rest = after_taken(&grown, &taken);
+    if !rest.is_empty() {
+        lines.push(rest.to_string());
+    }
+    lines
+}
+
+/// The line a provider's id stands for now, and the part of `text` that belongs to it.
+fn current<'a>(app: &AppHandle, id: u64, text: &'a str) -> (u64, &'a str) {
+    let state = app.state::<Lines>();
+    let Ok(cuts) = state.1.lock() else { return (id, text) };
+    match cuts.get(&id) {
+        Some(c) => (c.line, after_taken(text, &c.taken)),
+        None => (id, text),
+    }
+}
+
+/// Forget that provider line `id` was cut; the line its id stood for.
+fn uncut(app: &AppHandle, id: u64) -> u64 {
+    app.state::<Lines>().1.lock().ok().and_then(|mut c| c.remove(&id)).map_or(id, |c| c.line)
+}
 
 struct Line {
     opened: Instant,
@@ -136,8 +233,24 @@ pub fn open(app: &AppHandle) -> u64 {
     id
 }
 
-/// The sentence so far (gray). Translated early when it keeps growing.
+/// The sentence so far (gray). Translated early when it keeps growing, and cut when it is long.
 pub fn interim(app: &AppHandle, id: u64, text: &str) {
+    let (line, rest) = current(app, id, text);
+    if let Some(at) = split_at(rest) {
+        let head = rest[..at].trim_end();
+        finish_line(app, line, head);
+        let next = open(app);
+        debug_log(app, &format!("line {line} cut after {} characters; line {next} goes on", head.chars().count()));
+        let taken = text[..text.len() - rest.len() + at].to_string();
+        if let Ok(mut cuts) = app.state::<Lines>().1.lock() {
+            cuts.insert(id, Cut { line: next, taken });
+        }
+        return interim_line(app, next, rest[at..].trim_start());
+    }
+    interim_line(app, line, rest);
+}
+
+fn interim_line(app: &AppHandle, id: u64, text: &str) {
     idle::touch(app);
     if let Ok(mut s) = app.state::<Mutex<Session>>().lock() {
         s.set_en(app, id, text, false);
@@ -156,6 +269,12 @@ pub fn interim(app: &AppHandle, id: u64, text: &str) {
 
 /// Final text for a line; empty text drops the line. Non-empty text is translated.
 pub fn finish(app: &AppHandle, id: u64, text: &str) {
+    let (line, rest) = current(app, id, text);
+    uncut(app, id);
+    finish_line(app, line, rest);
+}
+
+fn finish_line(app: &AppHandle, id: u64, text: &str) {
     let text = text.trim();
     if text.is_empty() {
         return drop_line(app, id);
@@ -198,6 +317,7 @@ pub fn rename_speaker(app: &AppHandle, who: usize, old: &str, name: &str) {
 }
 
 pub fn drop_line(app: &AppHandle, id: u64) {
+    let id = uncut(app, id);
     if let Ok(mut s) = app.state::<Mutex<Session>>().lock() {
         s.remove_segment(app, id);
     }
@@ -207,6 +327,7 @@ pub fn drop_line(app: &AppHandle, id: u64) {
 
 /// Show an error in place of a line's text, without translating it.
 pub fn fail(app: &AppHandle, id: u64, msg: &str) {
+    let id = uncut(app, id);
     if let Ok(mut s) = app.state::<Mutex<Session>>().lock() {
         s.upsert_segment(app, Segment { id, en: format!("〔{msg}〕"), is_final: true, ..Default::default() });
     }
@@ -305,6 +426,37 @@ mod tests {
     use super::*;
 
     const LONG: &str = "so the plan for the next quarter is to move";
+
+    #[test]
+    fn a_long_line_is_cut_at_its_last_sentence_end() {
+        let short = "So the plan for the next quarter is to move. And then we will see what happens after that.";
+        assert_eq!(split_at(short), None, "not long enough to cut");
+        let one = "the weights are a mathematical object and it is stateless and it does not change ";
+        let long = format!("{}. So that is the model itself. And then within a conversation there is the text that prompts it and says you are a", one.repeat(3).trim_end());
+        let at = split_at(&long).expect("long enough, and it has sentence ends");
+        assert!(long[..at].trim_end().ends_with("So that is the model itself."), "cut after the last sentence that leaves a long enough rest");
+        assert!(long[at..].starts_with("And then within a conversation"));
+        assert_eq!(split_at(&one.repeat(4)), None, "no sentence end: it waits");
+        let comma = format!("{}, {}", one.repeat(4).trim_end(), one.repeat(3));
+        let at = split_at(&comma).expect("very long: cut at a comma");
+        assert!(comma[..at].trim_end().ends_with(','));
+        let at = split_at(&one.repeat(7)).expect("very long, no punctuation: cut between words");
+        assert!(one.repeat(7)[..at].ends_with(' '));
+        let zh = "這是一句沒有空格的中文句子。".repeat(20);
+        let at = split_at(&zh).expect("Chinese sentence ends count without a space after them");
+        assert!(zh[..at].ends_with('。') && zh.is_char_boundary(at));
+        assert_eq!(split_at("version 3.5 of the model costs 1.25 dollars and "), None);
+    }
+
+    #[test]
+    fn the_rest_of_a_cut_line_follows_what_was_taken() {
+        assert_eq!(after_taken("One sentence. And the next", "One sentence."), "And the next");
+        assert_eq!(after_taken("One sentence.", "One sentence."), "");
+        // The recognizer revised the part already finished: the same length is skipped, to a word.
+        assert_eq!(after_taken("One sentense, and the next one", "One sentence."), "and the next one");
+        assert_eq!(after_taken("One sentences and the next", "One sentence."), "and the next");
+        assert_eq!(after_taken("Short", "One sentence."), "");
+    }
 
     #[test]
     fn early_translation_waits_then_throttles() {

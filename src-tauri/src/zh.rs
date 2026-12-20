@@ -27,9 +27,38 @@ pub fn to_taiwan(text: &str) -> String {
     converter().map_or_else(|| text.to_string(), |c| c.convert(text))
 }
 
+/// A translation as it goes on screen: Taiwan Traditional Chinese with Chinese punctuation. A
+/// model now and then writes `,` `?` `:` after Chinese text (20 lines in 132 of one session).
+pub fn subtitle(text: &str) -> String {
+    let text = to_taiwan(text);
+    let mut out = String::with_capacity(text.len());
+    let mut prev = ' ';
+    for c in text.chars() {
+        let wide = match c {
+            ',' => '，',
+            '?' => '？',
+            '!' => '！',
+            ':' => '：',
+            ';' => '；',
+            _ => c,
+        };
+        let after_chinese = matches!(prev as u32, 0x4e00..=0x9fff | 0x3000..=0x303f | 0xff00..=0xffef);
+        prev = if wide != c && after_chinese { wide } else { c };
+        out.push(prev);
+    }
+    out
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn western_punctuation_after_chinese_becomes_chinese() {
+        assert_eq!(subtitle("好,所以這跟時間有關,對吧?第一項是:回應 Bernard。"), "好，所以這跟時間有關，對吧？第一項是：回應 Bernard。");
+        assert_eq!(subtitle("大約 3,000 人, 也就是 v1.2: OK?"), "大約 3,000 人， 也就是 v1.2: OK?");
+        assert_eq!(subtitle("「真的嗎?」她說!"), "「真的嗎？」她說！");
+    }
 
     #[test]
     fn simplified_lines_become_taiwan_traditional() {
