@@ -4,13 +4,13 @@ import { describe, expect, it } from 'vitest';
 // The product site (site/, served at ownvoice.chroniclecore.com). The questions are written twice, once
 // for readers and once as FAQPage data for search engines; they must say the same thing.
 const PAGES = [
-  { file: 'site/index.html', url: 'https://ownvoice.chroniclecore.com/' },
-  { file: 'site/en/index.html', url: 'https://ownvoice.chroniclecore.com/en/' },
+  { file: 'site/index.html', url: 'https://ownvoice.chroniclecore.com/', card: 'media/og.png' },
+  { file: 'site/en/index.html', url: 'https://ownvoice.chroniclecore.com/en/', card: 'media/og-en.png' },
 ];
 
 const decode = (s: string) => s.replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"');
 
-describe.each(PAGES)('$file', ({ file, url }) => {
+describe.each(PAGES)('$file', ({ file, url, card }) => {
   const html = readFileSync(file, 'utf8');
 
   it('has its canonical address, both languages and a share card', () => {
@@ -18,7 +18,8 @@ describe.each(PAGES)('$file', ({ file, url }) => {
     expect(html).toContain('hreflang="zh-Hant" href="https://ownvoice.chroniclecore.com/"');
     expect(html).toContain('hreflang="en" href="https://ownvoice.chroniclecore.com/en/"');
     expect(html).toContain(`<meta property="og:url" content="${url}">`);
-    expect(html).toContain('<meta property="og:image" content="https://ownvoice.chroniclecore.com/media/og.png">');
+    expect(html).toContain(`<meta property="og:image" content="https://ownvoice.chroniclecore.com/${card}">`);
+    expect(existsSync(`site/${card}`), card).toBe(true);
     expect(html).toContain('<meta name="twitter:card" content="summary_large_image">');
     const desc = /<meta name="description" content="([^"]+)">/.exec(html)?.[1] ?? '';
     expect(desc.length).toBeGreaterThan(50);
